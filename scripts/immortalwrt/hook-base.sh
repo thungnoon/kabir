@@ -54,7 +54,11 @@ mkdir -p package/utils/util-linux/patches
 curl -s https://raw.githubusercontent.com/sbwml/package_utils_util-linux/refs/heads/openwrt-25.12/patches/0001-ntfs-use-ntfs3-for-read-write-filesystem.patch > package/utils/util-linux/patches/0002-ntfs-use-ntfs3-for-read-write-filesystem.patch
 
 # Shortcut Forwarding Engine
-git clone https://$gitea/sbwml/shortcut-fe package/emortal/shortcut-fe
+if ! bash "$GITHUB_WORKSPACE/scripts/clone-cooluc.sh" \
+    "https://$gitea/sbwml/shortcut-fe" \
+    "https://$github/gitbruc/shortcut-fe" package/emortal/shortcut-fe; then
+    exit 1
+fi
 
 # Patch FireWall 4
 rm -rf package/network/config/firewall4/patches
@@ -64,10 +68,10 @@ mkdir -p package/network/config/firewall4/patches
 cp -f "$GITHUB_WORKSPACE/data/patches/firewall4/999-01-firewall4-add-fullcone-support.patch" package/network/config/firewall4/patches/999-01-firewall4-add-fullcone-support.patch
 # bcm fullcone
 cp -f "$GITHUB_WORKSPACE/data/patches/firewall4/999-02-firewall4-add-bcm-fullconenat-support.patch" package/network/config/firewall4/patches/999-02-firewall4-add-bcm-fullconenat-support.patch
-# fix flow offload
-curl -s $mirror/openwrt/patch/firewall4/firewall4_patches/001-fix-fw4-flow-offload.patch > package/network/config/firewall4/patches/001-fix-fw4-flow-offload.patch
+# firewall4 now collects lower and layer 3 devices for flow offloading upstream.
 # add custom nft command support
-curl -s $mirror/openwrt/patch/firewall4/100-openwrt-firewall4-add-custom-nft-command-support.patch | patch -p1
+cp -f "$GITHUB_WORKSPACE/data/patches/firewall4/100-fw4-add-custom-nft-command-support.patch" package/network/config/firewall4/patches/
+sed -i '\|^/etc/config/firewall$|a /etc/firewall4.user' package/network/config/firewall4/Makefile
 # fw4 - github mirror
 sed -i 's|$(PROJECT_GIT)/project|https://github.com/openwrt|g' package/network/config/firewall4/Makefile
 # libnftnl
@@ -158,7 +162,7 @@ pushd customfeeds/luci
 curl -s $mirror/openwrt/patch/luci/0001-luci-mod-system-add-modal-overlay-dialog-to-reboot.patch | patch -p1
 curl -s $mirror/openwrt/patch/luci/0002-luci-mod-status-displays-actual-process-memory-usage.patch | patch -p1
 curl -s $mirror/openwrt/patch/luci/0003-luci-mod-status-storage-index-applicable-only-to-val.patch | patch -p1
-curl -s $mirror/openwrt/patch/luci/0004-luci-mod-status-firewall-disable-legacy-firewall-rul.patch | patch -p1
+patch --batch --forward --fuzz=0 --no-backup-if-mismatch -p1 < "$GITHUB_WORKSPACE/data/luci/0004-luci-mod-status-firewall-disable-legacy-firewall-rul.patch" || exit 1
 curl -s $mirror/openwrt/patch/luci/0005-luci-mod-system-add-refresh-interval-setting.patch | patch -p1
 curl -s $mirror/openwrt/patch/luci/0006-luci-mod-system-mounts-add-docker-directory-mount-po.patch | patch -p1
 curl -s $mirror/openwrt/patch/luci/0007-luci-mod-system-add-ucitrack-luci-mod-system-zram.js.patch | patch -p1
@@ -215,6 +219,7 @@ pushd target/linux/generic/backport-6.18
     curl -Os $mirror/openwrt/patch/kernel-6.18/bbr3/010-bbr3-0018-tcp-export-TCPI_OPT_ECN_LOW-in-tcp_info-tcpi_options.patch
     curl -Os $mirror/openwrt/patch/kernel-6.18/bbr3/010-bbr3-0019-x86-cfi-bpf-Add-tso_segs-and-skb_marked_lost-to-bpf_.patch
     curl -Os $mirror/openwrt/patch/kernel-6.18/bbr3/010-bbr3-0020-net-tcp_bbr-v3-silence-Wconstant-logical-operand.patch
+popd
 
 # LRNG - 6.18
 pushd target/linux/generic/hack-6.18
@@ -269,4 +274,5 @@ curl -s $mirror/openwrt/patch/kernel-6.18/net/983-add-bcm-fullcone-nft_masq-supp
 # shortcut-fe
 curl -s $mirror/openwrt/patch/kernel-6.18/net/601-netfilter-export-udp_get_timeouts-function.patch > target/linux/generic/hack-6.18/601-netfilter-export-udp_get_timeouts-function.patch
 curl -s $mirror/openwrt/patch/kernel-6.18/net/952-net-conntrack-events-support-multiple-registrant.patch > target/linux/generic/hack-6.18/952-net-conntrack-events-support-multiple-registrant.patch
-cp -f "$GITHUB_WORKSPACE/data/patches/kernel/953-net-patch-linux-kernel-to-support-shortcut-fe.patch" target/linux/generic/hack-6.18/953-net-patch-linux-kernel-to-support-shortcut-fe.patch
+curl -fsSL "$mirror/openwrt/patch/kernel-6.18/net/953-net-patch-linux-kernel-to-support-shortcut-fe.patch" \
+    -o target/linux/generic/hack-6.18/953-net-patch-linux-kernel-to-support-shortcut-fe.patch || exit 1
